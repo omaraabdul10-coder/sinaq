@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0d12">
+<title>GAIA-FP stend</title>
+<meta name="claude:search" content="Phone and computer web app for a 3D-printed astronomy demo stand. The phone camera measures a lit pinhole mask and shows a pairing code; the computer joins with the code and shows live graphs, a serial-monitor style log and CSV export, deciding whether the light is a lone star with a planet or a fake signal from a stellar companion. Dark instrument-panel look.">
+<style>
+:root{--bg:#0b0d12;--card:#151922;--line:#262c38;--tx:#e8ebf2;--mu:#8b93a7;--ok:#1e9e5a;--bad:#d62f2f;--warn:#d68a1e;--acc:#4da3ff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{margin:0 auto;padding:12px 12px 40px}
+h1{font-size:19px;font-weight:600;margin:4px 0 2px}
+.sub{color:var(--mu);font-size:13px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+.card h2{font-size:13px;font-weight:500;color:var(--mu);margin:0 0 8px}
+.status{border-radius:14px;padding:14px 12px;text-align:center;font-size:21px;font-weight:600;line-height:1.3;background:#444;transition:background .3s;min-height:80px;display:flex;align-items:center;justify-content:center;white-space:pre-line}
+canvas{width:100%;display:block;border-radius:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,select,input[type=text]{background:#232a37;color:var(--tx);border:1px solid #33405a;border-radius:10px;padding:10px 14px;font:inherit;font-size:16px}
+button{font-weight:500;cursor:pointer;min-height:44px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#04121f}
+button.on{background:#2e3a52;border-color:var(--acc)}
+.hide{display:none!important}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;margin-top:8px}
+.kv div{background:#10141b;border-radius:8px;padding:6px 8px;font-size:12px;color:var(--mu)}
+.kv b{display:block;font-size:17px;color:var(--tx);font-weight:600}
+.ctl{display:grid;grid-template-columns:7.5em 1fr 4em;gap:8px;align-items:center;margin:6px 0;font-size:13px;color:var(--mu)}
+.ctl output{text-align:right;color:var(--tx)}
+.code{font:700 44px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:6px;text-align:center;color:#fff;margin:6px 0}
+#log{font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;background:#05070a;border-radius:10px;padding:8px 10px;height:260px;overflow-y:auto;white-space:pre;color:#b9f6ca}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.home{max-width:560px;margin:0 auto}
+.wide{max-width:1240px;margin:0 auto}
+.narrow{max-width:560px;margin:0 auto}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
+td input{width:5em;padding:6px;font-size:14px}
+.warn{color:#ffb74d}.bad{color:#ff8a80}.good{color:#81c784}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<!-- ============ HOME ============ -->
+<section id="home" class="home">
+  <h1>GAIA-FP · nümayiş stendi</h1>
+  <p class="sub">Planet, yoxsa saxtakar? Telefon ölçür, kompüter qrafikləri göstərir.</p>
+  <div class="card">
+    <h2>1. Telefonda</h2>
+    <p class="sub">Telefonu ekranı yuxarı olmaqla stendin üstünə qoy. Arxa kamera boru deşiyinə baxsın.</p>
+    <div class="row"><button class="pri" id="bCam">Kameranı aç</button><button id="bDemo">Demo (stendsiz)</button></div>
+  </div>
+  <div class="card">
+    <h2>2. Kompüterdə</h2>
+    <p class="sub">Telefonda görünən 6 rəqəmli kodu yaz.</p>
+    <div class="row"><input type="text" id="inCode" inputmode="numeric" maxlength="6" placeholder="123456" style="width:9em;letter-spacing:3px"><button class="pri" id="bJoin">Qoşul</button></div>
+  </div>
+  <p id="err" class="bad"></p>
+</section>
+
+<!-- ============ PHONE ============ -->
+<section id="phone" class="hide narrow">
+  <div class="card" style="text-align:center">
+    <h2>Kompüterdə bu kodu yaz</h2>
+    <div class="code" id="myCode">······</div>
+    <small id="linkSt" style="color:var(--mu)">Bağlantı hazırlanır…</small>
+  </div>
+  <div class="status" id="pStatus">…</div>
+  <div class="card">
+    <h2>Kamera · <span style="color:#4de1ff">+</span> fotosentr, ○ ulduz</h2>
+    <canvas id="pView" width="400" height="400"></canvas>
+    <div class="kv">
+      <div>uzanma<b id="pR">–</b></div><div>β<b id="pB">–</b></div><div>c<b id="pC">–</b></div><div>doyma<b id="pSat">–</b></div>
+    </div>
+    <p id="pHint" class="warn" style="font-size:13px;margin:8px 0 0"></p>
+  </div>
+  <div class="card" id="camCard">
+    <h2>Kamera ayarları <small id="resInfo"></small></h2>
+    <div class="ctl"><span>Linza</span><select id="selCam"></select><span></span></div>
+    <div class="ctl"><span>Görüntü sahəsi</span><input type="range" id="fov" min="0.15" max="0.9" step="0.01" value="0.5"><output id="fovO">50%</output></div>
+    <div id="hwCtl"></div>
+    <div class="row" style="margin-top:6px"><button id="bAutoExp">Ekspozisiyanı avtomatik düzəlt</button></div>
+  </div>
+  <div class="card" id="demoCard">
+    <h2>Demo plitəsi</h2>
+    <div class="row" id="demoRow">
+      <button data-m="0">0 söndür</button><button data-m="1" class="on">1 Planet</button><button data-m="2">2 Əkiz</button>
+      <button data-m="3">3 Orta</button><button data-m="4">4 Zəif</button><button data-m="5">5 Qonşu</button>
+    </div>
+    <div class="ctl"><span>Qamma (telefon kimi)</span><input type="checkbox" id="demoGamma" checked><span></span></div>
+  </div>
+  <div class="card">
+    <div class="row"><button id="bCal">Planet ilə kalibrlə</button><button id="bMute">Səs: açıq</button><small id="pFps" style="color:var(--mu)"></small></div>
+    <small style="color:var(--mu)">Kalibrləmə: 1-ci plitəni (Planet) qoy, 3 saniyə gözlə və bas. Kameranın öz bulanıqlığını yadda saxlayır.</small>
+  </div>
+</section>
+
+<!-- ============ COMPUTER ============ -->
+<section id="pc" class="hide wide">
+  <div class="row" style="justify-content:space-between">
+    <h1>GAIA-FP · canlı panel</h1>
+    <div class="row"><small id="pcLink" style="color:var(--mu)">qoşulur…</small><button id="pcMute">Səs: açıq</button><button id="pcCal">Telefonda kalibrlə</button></div>
+  </div>
+  <div class="status" id="cStatus">Telefondan məlumat gözlənilir…</div>
+  <div class="grid2">
+    <div class="card"><h2>Telefonun gördüyü</h2><canvas id="cView" width="400" height="400" style="max-width:420px;margin:0 auto"></canvas>
+      <div class="kv"><div>uzanma (norm.)<b id="cR">–</b></div><div>β ölçülən<b id="cB">–</b></div><div>Δ / d<b id="cQ">–</b></div><div>c<b id="cC">–</b></div><div>doyma<b id="cSat">–</b></div><div>kadr/s<b id="cFps">–</b></div></div></div>
+    <div class="card"><h2>Plitə xəritəsi (β – Δ) · × nominal yer</h2><canvas id="cMap" width="620" height="420"></canvas></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Gaia testi: uzanma (Planet = 1) · qırmızı = hədd</h2><canvas id="chR" width="620" height="220"></canvas></div>
+    <div class="card"><h2>c = ölçülən sürüşmə / Δ·β/(1+β) · β plitədən · gözlənilən 1</h2><canvas id="chC" width="620" height="220"></canvas></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>β ölçülən · qırıq xətt = plitənin nominal β-sı</h2><canvas id="chB" width="620" height="220"></canvas></div>
+    <div class="card"><h2>Plitə ölçüləri (ştangenlə ölçüb yaz, mm) — c bununla hesablanır</h2>
+      <table><thead><tr><th>plitə</th><th>ulduz Ø</th><th>yoldaş Ø</th><th>β nominal</th></tr></thead><tbody id="plTab"></tbody></table>
+      <div class="row" style="margin-top:8px"><button id="bSendPl">Telefona göndər</button><small id="plMsg" style="color:var(--mu)"></small></div></div>
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Ölçmə jurnalı (serial monitor)</h2>
+      <div class="row"><button id="bPause">Dayandır</button><button id="bClear">Təmizlə</button><button id="bCsv">CSV yüklə</button></div></div>
+    <div id="log" style="margin-top:8px"></div>
+  </div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+/* ===================== ÖLÇMƏ (təmiz funksiyalar) ===================== */
+const ALG = (()=>{
+const THR = 1.8;                     // Gaia testinin həddi (normallaşdırılmış uzanma)
+const TYPES={YOX:["İşıq yoxdur",0,"#555b66"],PLANET:["Planet namizədi",1,"#1e9e5a"],EKIZ:["Əkiz ulduz",2,"#d62f2f"],
+  ORTA:["Orta yoldaş",3,"#d62f2f"],ZEIF:["Zəif yoldaş",4,"#d68a1e"],QONSU:["Qonşu ulduz",5,"#d62f2f"],NAMELUM:["Ayrılmayan yoldaş",0,"#d68a1e"]};
+const PLATES_DEF={2:[2.0,2.0],3:[2.0,1.414],4:[3.0,1.0],5:[2.0,1.0]};
+// sRGB -> xətti işıq (0..1000). Telefon kameraları pikselləri qamma ilə yazır; işıq miqdarı üçün geri çevirmək lazımdır.
+const LIN=new Float32Array(256); for(let v=0;v<256;v++){const c=v/255; LIN[v]=1000*(c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4));}
+function measure(w0,W,H,minPeak=15){
+  const n=W*H, w=new Float32Array(n);
+  const samp=[]; for(let i=0;i<n;i+=13) samp.push(w0[i]); samp.sort((a,b)=>a-b); const med=samp[samp.length>>1];
+  let peak=0; for(let i=0;i<n;i++){const v=w0[i]-med; w[i]=v; if(v>peak)peak=v;}
+  if(peak<minPeak) return null;
+  const lo=0.02*peak; let F=0,SX=0,SY=0;
+  for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){const v=w[i]<lo?0:w[i]; w[i]=v; if(v){F+=v;SX+=v*x;SY+=v*y;}}
+  const cx=SX/F, cy=SY/F; let sxx=0,syy=0,sxy=0;
+  for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){const v=w[i]; if(v){const dx=x-cx,dy=y-cy; sxx+=v*dx*dx; syy+=v*dy*dy; sxy+=v*dx*dy;}}
+  sxx/=F; syy/=F; sxy/=F;
+  const tr=sxx+syy, det=sxx*syy-sxy*sxy, disc=Math.sqrt(Math.max(tr*tr/4-det,0)), l1=tr/2+disc, l2=Math.max(tr/2-disc,1e-6);
+  const m={cx,cy,l1,l2,ratio:Math.sqrt(l1/l2),angle:0.5*Math.atan2(2*sxy,sxx-syy),peak};
+  const core=0.30*peak, lab=new Int32Array(n), st=new Int32Array(n), comps=[]; let nl=0;
+  for(let s=0;s<n;s++){ if(w[s]<=core||lab[s]) continue; nl++; let sp=0; st[sp++]=s; lab[s]=nl; let A=0,X=0,Y=0;
+    while(sp){const p=st[--sp], px=p%W, py=(p-px)/W; A++; X+=px; Y+=py;
+      for(let dy=-1;dy<=1;dy++){const yy=py+dy; if(yy<0||yy>=H)continue; for(let dx=-1;dx<=1;dx++){const xx=px+dx; if(xx<0||xx>=W)continue; const q=yy*W+xx; if(!lab[q]&&w[q]>core){lab[q]=nl; st[sp++]=q;}}}}
+    if(A>=4) comps.push({A,gx:X/A,gy:Y/A,flux:0,x:0,y:0}); }
+  if(comps.length){
+    for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){const v=w[i]; if(!v)continue; let b=0,bd=1e18;
+      for(let k=0;k<comps.length;k++){const dx=x-comps[k].gx,dy=y-comps[k].gy,d=dx*dx+dy*dy; if(d<bd){bd=d;b=k;}}
+      const c=comps[b]; c.flux+=v; c.x+=v*x; c.y+=v*y;}
+    for(const c of comps){c.x/=c.flux; c.y/=c.flux; c.d=Math.sqrt(4*c.A/Math.PI);}
+    comps.sort((a,b)=>b.flux-a.flux);
+    const keep=comps.filter(c=>c.flux>0.03*comps[0].flux);            // əks olunma/küy ləkələrini at
+    comps.length=0; comps.push(...keep);
+  }
+  m.blobs=comps.slice(0,2);
+  if(comps.length>=2){const a=comps[0],b=comps[1]; m.beta=b.flux/a.flux; m.delta=Math.hypot(b.x-a.x,b.y-a.y); m.q=m.delta/a.d; m.shift=Math.hypot(cx-a.x,cy-a.y);}
+  return m;
+}
+function classify(m,r0){
+  if(!m) return ["YOX",false];
+  const rn=m.ratio/r0, fl=rn>THR;
+  if(m.blobs.length<2) return [rn<1.3?"PLANET":"NAMELUM",fl];
+  if(m.q>4) return ["QONSU",fl];
+  if(m.beta>0.7) return ["EKIZ",fl];
+  if(m.beta>0.3) return ["ORTA",fl];
+  return ["ZEIF",fl];
+}
+function betaNom(kind,pl){const p=pl[TYPES[kind][1]]; return p?(p[1]/p[0])**2:NaN;}
+function cValue(m,kind,pl){const b=betaNom(kind,pl); if(!m||m.q===undefined||!(b>0)) return NaN; return m.shift/(m.delta*b/(1+b));}
+// Demo: xətti işıq -> (istəyə görə) telefon qamması -> 8 bit
+const DEMO={1:[[0,2]],2:[[-2,2],[2,2]],3:[[-2.5,2],[2.5,1.414]],4:[[-1.5,3],[1.5,1]],5:[[-6,2],[6,1]]};
+function demoFrame(mode,S=400,pxmm=11,gamma=true,gain=0.85,rnd=Math.random){
+  const g=new Uint8ClampedArray(S*S), jx=(rnd()-.5)*.8, jy=(rnd()-.5)*.8, H=DEMO[mode]||[], e=2.5;
+  for(let y=0,i=0;y<S;y++)for(let x=0;x<S;x++,i++){let L=0.01+(rnd()+rnd()+rnd()-1.5)*0.006;
+    for(const [hx,d] of H){const r=d/2*pxmm, dd=Math.hypot(x-(S/2+hx*pxmm+jx),y-(S/2+jy)); L+=Math.min(1,Math.max(0,(r+e-dd)/(2*e)));}
+    L=Math.min(1,Math.max(0,L*gain)); const v=gamma?(L<=0.0031308?12.92*L:1.055*Math.pow(L,1/2.4)-0.055):L; g[i]=v*255;}
+  return g;
+}
+return {THR,TYPES,PLATES_DEF,LIN,measure,classify,betaNom,cValue,demoFrame};
+})();
+if(typeof module!=="undefined") module.exports=ALG;
+
+/* ===================== TƏTBİQ ===================== */
+if(typeof document!=="undefined"){
+const $=id=>document.getElementById(id), S=400;
+const show=id=>{for(const s of ["home","phone","pc"]) $(s).classList.toggle("hide",s!==id);};
+const fmt=(v,d=2)=>Number.isFinite(v)?v.toFixed(d):"–";
+let PL=JSON.parse(JSON.stringify(ALG.PLATES_DEF)); try{const s=localStorage.getItem("gaiafp_pl"); if(s) PL=JSON.parse(s);}catch(e){}
+let audio=null, muted=false;
+const SOUNDS={EKIZ:[[600,320],[0,120],[600,320]],ORTA:[[1000,150],[0,70],[1000,150],[0,70],[1000,150]],
+  QONSU:[[1600,80],[0,50],[1600,80],[0,50],[1600,80],[0,50],[1600,80]],ZEIF:[[900,220],[650,320]],NAMELUM:[[900,220],[650,320]]};
+function initAudio(){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}
+function play(k){ if(muted||!audio||!SOUNDS[k])return; let t=audio.currentTime+0.02;
+  for(const [f,d] of SOUNDS[k]){ if(f){const o=audio.createOscillator(),g=audio.createGain(); o.frequency.value=f;
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.35,t+0.01); g.gain.setValueAtTime(0.35,t+d/1000-0.02); g.gain.linearRampToValueAtTime(0,t+d/1000);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t+d/1000+0.01);} t+=d/1000; } }
+function statusText(kind,fl){const [nm,,col]=ALG.TYPES[kind];
+  if(kind==="YOX") return ["İşıq yoxdur\nLED-i yandır, plitəni yoxla",col];
+  if(kind==="PLANET") return ["TƏK MƏNBƏ\nplanet namizədi",col];
+  if(kind==="NAMELUM") return ["Yoldaş ayrılmır\nfokusu yoxla (şübhəli)",col];
+  if(fl) return ["SAXTAKAR: "+nm+"\nGaia testi tutdu",col];
+  return ["SAXTAKAR: "+nm+"\nGaia testi ALDANDI — planet sandı","#d68a1e"];}
+const LUT=new Uint8ClampedArray(768); {const s=[[0,0,4],[40,11,84],[101,21,110],[159,42,99],[212,72,66],[245,125,21],[250,193,39],[252,255,164]];
+ for(let i=0;i<256;i++){const f=i/255*7,k=Math.min(Math.floor(f),6),u=f-k; for(let c=0;c<3;c++)LUT[i*3+c]=s[k][c]+(s[k+1][c]-s[k][c])*u;}}
+function drawView(cv,disp,m){ // disp: Uint8 (göstəriş üçün), m: ölçü
+  const x=cv.getContext("2d"), img=x.createImageData(S,S);
+  for(let i=0,j=0;i<S*S;i++,j+=4){const v=disp[i]; img.data[j]=LUT[v*3]; img.data[j+1]=LUT[v*3+1]; img.data[j+2]=LUT[v*3+2]; img.data[j+3]=255;}
+  x.putImageData(img,0,0); if(!m) return;
+  x.save(); x.translate(m.cx,m.cy); x.rotate(m.angle); x.strokeStyle="#4de1ff"; x.lineWidth=1.5; x.beginPath(); x.ellipse(0,0,2*Math.sqrt(m.l1),2*Math.sqrt(m.l2),0,0,7); x.stroke(); x.restore();
+  x.strokeStyle="#4de1ff"; x.lineWidth=3; x.beginPath(); x.moveTo(m.cx-12,m.cy); x.lineTo(m.cx+12,m.cy); x.moveTo(m.cx,m.cy-12); x.lineTo(m.cx,m.cy+12); x.stroke();
+  if(m.b0){x.strokeStyle="#fff"; x.lineWidth=2; x.beginPath(); x.arc(m.b0[0],m.b0[1],7,0,7); x.stroke();}
+}
+
+/* ---------------- TELEFON ---------------- */
+const P={mode:"cam",plate:1,track:null,stream:null,acc:null,cen:null,frameN:0,r0:1,calBuf:[],state:["YOX",false],cand:null,cnt:0,lastBeep:0,conns:[],peer:null,lastSend:0,lastImg:0,fpsN:0,fpsT:0,sat:0};
+try{const r=parseFloat(localStorage.getItem("gaiafp_r0")); if(r>0.9&&r<3) P.r0=r;}catch(e){}
+const work=document.createElement("canvas"); work.width=S; work.height=S; const wx=work.getContext("2d",{willReadFrequently:true});
+const sm=document.createElement("canvas"); const smx=sm.getContext("2d",{willReadFrequently:true});
+const thumb=document.createElement("canvas"); thumb.width=200; thumb.height=200;
+
+function startPeer(){
+  if(typeof Peer==="undefined"){$("linkSt").textContent="Bağlantı kitabxanası yüklənmədi (internet?). Ölçmə telefonda yenə işləyir."; return;}
+  const code=String(Math.floor(100000+Math.random()*900000));
+  const peer=new Peer("gaiafp-"+code); P.peer=peer;
+  peer.on("open",()=>{$("myCode").textContent=code.slice(0,3)+" "+code.slice(3); $("linkSt").textContent="Kompüter gözlənilir…";});
+  peer.on("connection",c=>{ c.on("open",()=>{P.conns.push(c); $("linkSt").textContent="Kompüter qoşuldu ✓ ("+P.conns.length+")"; c.send({type:"pl",pl:PL});});
+    c.on("data",d=>{ if(d&&d.type==="cmd"&&d.c==="cal") calibrate(); if(d&&d.type==="pl"){PL=d.pl; try{localStorage.setItem("gaiafp_pl",JSON.stringify(PL));}catch(e){}} });
+    c.on("close",()=>{P.conns=P.conns.filter(x=>x!==c); $("linkSt").textContent=P.conns.length?"Kompüter qoşuldu ✓":"Kompüter ayrıldı — yenidən qoşula bilər";}); });
+  peer.on("error",e=>{ if(e.type==="unavailable-id"){peer.destroy(); startPeer();} else $("linkSt").textContent="Bağlantı xətası: "+e.type+". Ölçmə telefonda işləyir."; });
+  peer.on("disconnected",()=>{try{peer.reconnect();}catch(e){}});
+}
+function broadcast(o){for(const c of P.conns){try{c.open&&c.send(o);}catch(e){}}}
+
+async function openCam(deviceId){
+  if(P.stream) P.stream.getTracks().forEach(t=>t.stop());
+  const v=$("vid")||Object.assign(document.body.appendChild(document.createElement("video")),{id:"vid",muted:true,playsInline:true});
+  v.setAttribute("playsinline",""); v.style.display="none";
+  const c={audio:false,video:deviceId?{deviceId:{exact:deviceId},width:{ideal:3840},height:{ideal:2160}}:{facingMode:{ideal:"environment"},width:{ideal:3840},height:{ideal:2160}}};
+  P.stream=await navigator.mediaDevices.getUserMedia(c); v.srcObject=P.stream; await v.play(); P.track=P.stream.getVideoTracks()[0];
+  P.acc=null; P.cen=null;
+  const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput"), sel=$("selCam"), cur=P.track.getSettings().deviceId;
+  sel.innerHTML=""; devs.forEach((d,i)=>{const o=document.createElement("option"); o.value=d.deviceId; o.textContent=d.label||("Kamera "+(i+1)); if(d.deviceId===cur)o.selected=true; sel.appendChild(o);});
+  sel.onchange=()=>openCam(sel.value).catch(e=>$("pHint").textContent="Linza açılmadı: "+e.message);
+  buildHw();
+}
+function buildHw(){
+  const t=P.track, cap=t.getCapabilities?t.getCapabilities():{}, set=t.getSettings(), box=$("hwCtl"); box.innerHTML="";
+  $("resInfo").textContent="· "+set.width+"×"+set.height;
+  const add=(key,label,mode)=>{ const r=cap[key]; if(!r||r.max===undefined||r.max<=r.min) return;
+    const d=document.createElement("div"); d.className="ctl";
+    d.innerHTML=`<span>${label}</span><input type="range" min="${r.min}" max="${r.max}" step="${r.step||(r.max-r.min)/100}" value="${set[key]??r.min}"><output>${fmt(set[key]??r.min,1)}</output>`;
+    const inp=d.querySelector("input"), out=d.querySelector("output");
+    inp.oninput=async()=>{out.textContent=fmt(+inp.value,1); const a={}; if(mode) a[mode[0]]=mode[1]; a[key]=+inp.value; try{await t.applyConstraints({advanced:[a]});}catch(e){}};
+    box.appendChild(d); };
+  add("zoom","Zoom"); add("exposureCompensation","Ekspozisiya ±");
+  if(cap.exposureMode&&cap.exposureMode.includes("manual")){add("exposureTime","Ekspozisiya vaxtı",["exposureMode","manual"]); add("iso","ISO",["exposureMode","manual"]);}
+  if(cap.focusMode&&cap.focusMode.includes("manual")) add("focusDistance","Fokus məsafəsi",["focusMode","manual"]);
+  if(!box.children.length) box.innerHTML='<small style="color:var(--mu)">Bu brauzer kamera ayarlarını vermir (iPhone-da normaldır). Zoom və fokus üçün telefonu stendə düz qoy; "Görüntü sahəsi" ilə böyüt.</small>';
+}
+$("fov").oninput=()=>{$("fovO").textContent=Math.round($("fov").value*100)+"%"; P.acc=null; P.cen=null;};
+$("bAutoExp").onclick=async()=>{ const t=P.track; if(!t) return; const cap=t.getCapabilities?t.getCapabilities():{};
+  if(!cap.exposureCompensation){$("pHint").textContent="Bu telefonda ekspozisiyanı proqram dəyişə bilmir."; return;}
+  let v=t.getSettings().exposureCompensation??0;
+  for(let i=0;i<12&&P.sat>0.2;i++){ v=Math.max(cap.exposureCompensation.min,v-(cap.exposureCompensation.step||0.33)*2); try{await t.applyConstraints({advanced:[{exposureCompensation:v}]});}catch(e){break;} await new Promise(r=>setTimeout(r,500)); }
+  $("pHint").textContent=P.sat>0.2?"Hələ doyur: LED-in qarşısına 1 qat da kağız qoy və ya rezistoru böyüt.":"Ekspozisiya qaydasındadır."; buildHw(); };
+
+function grab(){ // qaytarır {lin: Float32 xətti, disp: Uint8, sat}
+  if(P.mode==="demo"){ const g=ALG.demoFrame(P.plate,S,11,$("demoGamma").checked), lin=new Float32Array(S*S); for(let i=0;i<S*S;i++) lin[i]=ALG.LIN[g[i]]; return {lin,disp:g,sat:0}; }
+  const v=$("vid"), vw=v.videoWidth, vh=v.videoHeight; if(!vw) return null;
+  if(!P.cen||P.frameN%20===0){ // kəsiyi nadir hallarda yenilə ki, şəkil sıçramasın
+    const sw=200, sh=Math.round(200*vh/vw); sm.width=sw; sm.height=sh; smx.drawImage(v,0,0,sw,sh); const d=smx.getImageData(0,0,sw,sh).data;
+    let mx=0; for(let i=0;i<d.length;i+=4){const s=d[i]+2*d[i+1]+d[i+2]; if(s>mx)mx=s;}
+    let F=0,X=0,Y=0; const th=mx*0.5; for(let y=0,i=0;y<sh;y++)for(let x=0;x<sw;x++,i+=4){const s=d[i]+2*d[i+1]+d[i+2]; if(s>th){F+=s;X+=s*x;Y+=s*y;}}
+    if(F){const nc=[X/F*vw/sw,Y/F*vh/sh], side=Math.min(vw,vh)*(+$("fov").value);
+      if(!P.cen||Math.hypot(nc[0]-P.cen[0],nc[1]-P.cen[1])>side*0.15){P.cen=nc; P.acc=null;}}
+    if(!P.cen) P.cen=[vw/2,vh/2]; }
+  const side=Math.round(Math.min(vw,vh)*(+$("fov").value)); let sx=Math.round(P.cen[0]-side/2), sy=Math.round(P.cen[1]-side/2);
+  sx=Math.max(0,Math.min(sx,vw-side)); sy=Math.max(0,Math.min(sy,vh-side));
+  wx.imageSmoothingQuality="high"; wx.drawImage(v,sx,sy,side,side,0,0,S,S);
+  const d=wx.getImageData(0,0,S,S).data, lin=new Float32Array(S*S), disp=new Uint8ClampedArray(S*S); let sat=0,lit=0;
+  for(let i=0,j=0;i<S*S;i++,j+=4){const r=d[j],g=d[j+1],b=d[j+2]; const mx=Math.max(r,g,b); if(mx>=250)sat++; if(mx>60)lit++;
+    lin[i]=(ALG.LIN[r]+2*ALG.LIN[g]+ALG.LIN[b])/4; disp[i]=(r+2*g+b)>>2;}
+  return {lin,disp,sat:lit?100*sat/lit:0};
+}
+function calibrate(){ if(P.calBuf.length<20){$("pHint").textContent="Kalibrləmə üçün əvvəlcə Planet plitəsi ilə 3 saniyə gözlə."; return;}
+  const b=P.calBuf.slice(-60).sort((a,c)=>a-c), r=b[b.length>>1];
+  if(r>2.5){$("pHint").textContent="Kalibrləmə rədd edildi: ləkə çox uzanıb ("+fmt(r)+"). Planet plitəsi qoyulub?"; return;}
+  P.r0=Math.max(1,r); try{localStorage.setItem("gaiafp_r0",P.r0);}catch(e){} $("pHint").textContent="Kalibrləndi: Planet uzanması = "+fmt(P.r0); broadcast({type:"log",s:"# kalibrləndi r0="+fmt(P.r0,3)}); }
+$("bCal").onclick=calibrate;
+$("bMute").onclick=()=>{muted=!muted; $("bMute").textContent="Səs: "+(muted?"söndürülüb":"açıq");};
+document.querySelectorAll("#demoRow button").forEach(b=>b.onclick=()=>{P.plate=+b.dataset.m; P.acc=null; document.querySelectorAll("#demoRow button").forEach(x=>x.classList.toggle("on",x===b));});
+
+function phoneTick(){
+  const f=grab(); P.frameN++;
+  if(f){
+    if(!P.acc) P.acc=f.lin; else { const a=0.35, A=P.acc, L=f.lin; for(let i=0;i<A.length;i++) A[i]+=a*(L[i]-A[i]); } // kadrları ortalama: küy azalır
+    P.sat=f.sat; const m=ALG.measure(P.acc,S,S); if(m&&m.blobs[0]) m.b0=[m.blobs[0].x,m.blobs[0].y];
+    const s=ALG.classify(m,P.r0);
+    if(P.cand&&s[0]===P.cand[0]&&s[1]===P.cand[1]) P.cnt++; else {P.cand=s; P.cnt=1;}
+    let ch=false; if(P.cnt>=8&&(s[0]!==P.state[0]||s[1]!==P.state[1])){P.state=s; ch=true;}
+    const [kind,fl]=P.state, cval=(s[0]===kind)?ALG.cValue(m,kind,PL):NaN;   // keçid anında köhnə plitənin β-sı ilə hesablama
+    if(m&&kind==="PLANET") P.calBuf.push(m.ratio); if(P.calBuf.length>200) P.calBuf.shift();
+    const [msg,col]=statusText(kind,fl); $("pStatus").textContent=msg; $("pStatus").style.background=col;
+    $("pR").textContent=m?fmt(m.ratio/P.r0):"–"; $("pB").textContent=m&&m.beta!==undefined?fmt(m.beta):"–"; $("pC").textContent=fmt(cval);
+    $("pSat").textContent=fmt(f.sat,1)+"%"; $("pSat").className=f.sat>0.5?"bad":"";
+    if(P.mode!=="demo") $("pHint").textContent= f.sat>0.5?"Şəkil doyub (ağ ləkələr) — ölçü səhv olar. Ekspozisiyanı azalt.":(m&&m.peak<60?"İşıq çox zəifdir — ekspozisiyanı artır.":"");
+    drawView($("pView"),f.disp,m);
+    const snd=(kind==="ZEIF"&&fl)?"ORTA":kind; if(SOUNDS[snd]&&(ch||performance.now()-P.lastBeep>6000)){play(snd); P.lastBeep=performance.now();}
+    const now=performance.now();
+    if(P.conns.length&&now-P.lastSend>100){ P.lastSend=now;
+      broadcast({type:"m",t:now/1000,kind,fl,ch,r:m?m.ratio/P.r0:null,beta:m?.beta??null,q:m?.q??null,delta:m?.delta??null,shift:m?.shift??null,c:Number.isFinite(cval)?cval:null,sat:f.sat,
+        cx:m?.cx,cy:m?.cy,l1:m?.l1,l2:m?.l2,ang:m?.angle,b0:m?.b0||null,bn:ALG.betaNom(kind,PL)}); }
+    if(P.conns.length&&now-P.lastImg>250){ P.lastImg=now; const tx=thumb.getContext("2d"); tx.drawImage($("pView"),0,0,200,200); broadcast({type:"img",d:thumb.toDataURL("image/jpeg",0.7)}); }
+    P.fpsN++; if(now-P.fpsT>1000){$("pFps").textContent=P.fpsN+" kadr/s"; P.fpsN=0; P.fpsT=now;}
+  }
+  requestAnimationFrame(phoneTick);
+}
+async function startPhone(demo){
+  initAudio(); P.mode=demo?"demo":"cam"; show("phone"); $("camCard").classList.toggle("hide",demo); $("demoCard").classList.toggle("hide",!demo);
+  if("wakeLock" in navigator) navigator.wakeLock.request("screen").catch(()=>{});
+  if(!demo){ try{await openCam();}catch(e){show("home"); $("err").textContent="Kamera açılmadı: "+e.message+". Səhifəni https linkindən aç və kameraya icazə ver."; return;} }
+  startPeer(); requestAnimationFrame(phoneTick);
+}
+$("bCam").onclick=()=>startPhone(false); $("bDemo").onclick=()=>startPhone(true);
+
+/* ---------------- KOMPÜTER ---------------- */
+const C={conn:null,H:[],paused:false,lines:[],lastState:null,lastBeep:0,img:new Image(),n:0,fpsT:0,fpsN:0,code:""};
+function plTable(){ const names={2:"2 Əkiz",3:"3 Orta",4:"4 Zəif",5:"5 Qonşu"};
+  $("plTab").innerHTML=Object.keys(names).map(k=>`<tr><td>${names[k]}</td><td><input data-k="${k}" data-i="0" value="${PL[k][0]}" inputmode="decimal"></td><td><input data-k="${k}" data-i="1" value="${PL[k][1]}" inputmode="decimal"></td><td id="bn${k}">${fmt((PL[k][1]/PL[k][0])**2,3)}</td></tr>`).join("");
+  $("plTab").querySelectorAll("input").forEach(i=>i.oninput=()=>{const v=parseFloat(i.value.replace(",",".")); if(v>0){PL[i.dataset.k][+i.dataset.i]=v; $("bn"+i.dataset.k).textContent=fmt((PL[i.dataset.k][1]/PL[i.dataset.k][0])**2,3); try{localStorage.setItem("gaiafp_pl",JSON.stringify(PL));}catch(e){}}}); }
+$("bSendPl").onclick=()=>{ if(C.conn&&C.conn.open){C.conn.send({type:"pl",pl:PL}); $("plMsg").textContent="Göndərildi.";} else $("plMsg").textContent="Telefon qoşulu deyil."; };
+$("pcCal").onclick=()=>{ if(C.conn&&C.conn.open) C.conn.send({type:"cmd",c:"cal"}); };
+$("pcMute").onclick=()=>{muted=!muted; $("pcMute").textContent="Səs: "+(muted?"söndürülüb":"açıq");};
+$("bPause").onclick=()=>{C.paused=!C.paused; $("bPause").textContent=C.paused?"Davam et":"Dayandır";};
+$("bClear").onclick=()=>{C.lines=[]; $("log").textContent="";};
+$("bCsv").onclick=()=>{ const head="t_s,nov,gaia_testi_tutdu,uzanma_norm,beta,delta_d,delta_px,surusme_px,c,doyma_pct\n";
+  const body=C.H.map(h=>[h.t.toFixed(2),h.kind,h.fl?1:0,h.r??"",h.beta??"",h.q??"",h.delta??"",h.shift??"",h.c??"",h.sat?.toFixed?.(2)??""].join(",")).join("\n");
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([head+body],{type:"text/csv"})); a.download="gaia_fp_olcmeler.csv"; document.body.appendChild(a); a.click(); a.remove(); };
+function logLine(s){ if(C.paused) return; C.lines.push(s); if(C.lines.length>400) C.lines.shift(); const el=$("log"); el.textContent=C.lines.join("\n"); el.scrollTop=el.scrollHeight; }
+function joinPc(){
+  const code=$("inCode").value.replace(/\D/g,""); if(code.length!==6){$("err").textContent="Kod 6 rəqəm olmalıdır."; return;}
+  if(typeof Peer==="undefined"){$("err").textContent="Bağlantı kitabxanası yüklənmədi — internet bağlantısını yoxla."; return;}
+  initAudio(); show("pc"); plTable(); C.code=code; $("pcLink").textContent="Qoşulur: "+code+" …";
+  const peer=new Peer();
+  peer.on("open",()=>{ const c=peer.connect("gaiafp-"+code,{reliable:true}); C.conn=c;
+    c.on("open",()=>{$("pcLink").textContent="Telefon qoşuldu ✓ (kod "+code+")"; logLine("# qoşuldu, kod "+code); logLine("#    t,s  növ          test  uzanma     β    Δ/d      c  doyma%");});
+    c.on("data",onData); c.on("close",()=>{$("pcLink").textContent="Telefon ayrıldı. Səhifəni yenilə və kodu yenidən yaz."; logLine("# bağlantı kəsildi");}); });
+  peer.on("error",e=>{$("pcLink").textContent=e.type==="peer-unavailable"?"Bu kodla telefon tapılmadı — kodu yoxla, telefonda səhifə açıq olsun.":"Bağlantı xətası: "+e.type; });
+}
+$("bJoin").onclick=joinPc; $("inCode").addEventListener("keydown",e=>{if(e.key==="Enter")joinPc();});
+function onData(d){
+  if(!d||!d.type) return;
+  if(d.type==="img"){C.img.onload=()=>{const x=$("cView").getContext("2d"); x.drawImage(C.img,0,0,S,S); const m=C.lastM; if(m&&m.cx!=null){
+      x.save(); x.translate(m.cx,m.cy); x.rotate(m.ang); x.strokeStyle="#4de1ff"; x.lineWidth=1.5; x.beginPath(); x.ellipse(0,0,2*Math.sqrt(m.l1),2*Math.sqrt(m.l2),0,0,7); x.stroke(); x.restore();}}; C.img.src=d.d; return;}
+  if(d.type==="log"){logLine(d.s); return;}
+  if(d.type==="pl"){ if(!localStorage.getItem("gaiafp_pl")){PL=d.pl; plTable();} return;}
+  if(d.type!=="m") return;
+  C.lastM=d; const t0=C.H.length?C.H[0].t0:d.t; const h={...d,t0,t:d.t-t0}; C.H.push(h); if(C.H.length>3000) C.H.shift();
+  const [msg,col]=statusText(d.kind,d.fl); $("cStatus").textContent=msg; $("cStatus").style.background=col;
+  $("cR").textContent=fmt(d.r); $("cB").textContent=fmt(d.beta); $("cQ").textContent=fmt(d.q); $("cC").textContent=fmt(d.c); $("cSat").textContent=fmt(d.sat,1)+"%"; $("cSat").className=d.sat>0.5?"bad":"";
+  C.fpsN++; const now=performance.now(); if(now-C.fpsT>1000){$("cFps").textContent=C.fpsN; C.fpsN=0; C.fpsT=now;}
+  const st=d.kind+d.fl; if(st!==C.lastState){ logLine(`# → ${statusText(d.kind,d.fl)[0].replace("\n"," · ")}`); C.lastState=st; }
+  const snd=(d.kind==="ZEIF"&&d.fl)?"ORTA":d.kind; if(SOUNDS[snd]&&(d.ch||now-C.lastBeep>6000)){play(snd); C.lastBeep=now;}
+  if(C.H.length%3===0) logLine(`${h.t.toFixed(1).padStart(7)}  ${ALG.TYPES[d.kind][0].padEnd(12).slice(0,12)}  ${d.fl?"SAXTA":"  -  "}  ${fmt(d.r).padStart(6)}  ${fmt(d.beta).padStart(5)}  ${fmt(d.q).padStart(5)}  ${fmt(d.c).padStart(5)}  ${fmt(d.sat,1).padStart(5)}`);
+  drawMap(); drawChart("chR",h=>h.r,0.8,ALG.THR*1.3,ALG.THR,"#d62f2f"); drawChart("chC",h=>h.c,0,1.6,1,"#1e9e5a"); drawChart("chB",h=>h.beta,0,1.1,d.bn,"#4da3ff");
+}
+function drawMap(){
+  const c=$("cMap"), x=c.getContext("2d"), W=c.width, H=c.height, L=46, B=40, T=10, R=10, X=q=>L+(q/9)*(W-L-R), Y=b=>T+(1-b/1.15)*(H-T-B);
+  x.clearRect(0,0,W,H); x.font="14px system-ui";
+  for(const [nm,x0,x1,y0,y1,col] of [["Əkiz",0,4,.7,1.15,"#5a2a2e"],["Orta",0,4,.3,.7,"#5a3a2a"],["Zəif",0,4,0,.3,"#5a4a24"],["Qonşu",4,9,0,1.15,"#3d3457"]]){
+    x.fillStyle=col; x.fillRect(X(x0)+1,Y(y1)+1,X(x1)-X(x0)-2,Y(y0)-Y(y1)-2); x.fillStyle="#d8dbe4"; x.textAlign="center"; x.fillText(nm,(X(x0)+X(x1))/2,(Y(y0)+Y(y1))/2+5);}
+  x.strokeStyle="#aab"; x.lineWidth=1.3; for(const k of [2,3,4,5]){const p=ALG.PLATES_DEF[k], q=[0,0,2,2.5,1,6][k], b=(PL[k][1]/PL[k][0])**2; x.beginPath(); x.moveTo(X(q)-5,Y(b)-5); x.lineTo(X(q)+5,Y(b)+5); x.moveTo(X(q)+5,Y(b)-5); x.lineTo(X(q)-5,Y(b)+5); x.stroke();}
+  x.fillStyle="#8b93a7"; x.textAlign="center"; for(let q=0;q<=9;q++) x.fillText(q,X(q),H-B+18); x.fillText("Δ / ulduz deşiyinin diametri",(L+W)/2,H-4);
+  x.textAlign="right"; for(const b of [0,.5,1]) x.fillText(b,L-6,Y(b)+5);
+  const tr=C.H.slice(-50); x.fillStyle="rgba(200,200,210,.45)"; for(const h of tr) if(h.q!=null){x.beginPath(); x.arc(X(h.q),Y(h.beta),2.5,0,7); x.fill();}
+  const h=C.H[C.H.length-1]; if(h&&h.q!=null){x.fillStyle="#4da3ff"; x.strokeStyle="#fff"; x.lineWidth=2.5; x.beginPath(); x.arc(X(h.q),Y(h.beta),10,0,7); x.fill(); x.stroke();}
+  else if(h&&h.r!=null){x.fillStyle="#1e9e5a"; x.beginPath(); x.arc(X(0.15),Y(0.03),10,0,7); x.fill();}
+}
+function drawChart(id,get,lo,hi0,ref,refCol){
+  const c=$(id), x=c.getContext("2d"), W=c.width, H=c.height, L=44, B=24, T=8, R=10; x.clearRect(0,0,W,H);
+  const tn=C.H.length?C.H[C.H.length-1].t:0, tmin=Math.max(0,tn-60), pts=C.H.filter(h=>h.t>=tmin), vs=pts.map(get).filter(v=>v!=null&&Number.isFinite(v));
+  const hi=Math.max(hi0,vs.length?Math.max(...vs)*1.08:hi0), X=t=>L+(t-tmin)/Math.max(tn-tmin,1)*(W-L-R), Y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-B);
+  x.strokeStyle="#262c38"; x.lineWidth=1; x.font="12px system-ui"; x.fillStyle="#8b93a7"; x.textAlign="right";
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4; x.beginPath(); x.moveTo(L,Y(v)); x.lineTo(W-R,Y(v)); x.stroke(); x.fillText(v.toFixed(2),L-5,Y(v)+4);}
+  if(Number.isFinite(ref)){x.strokeStyle=refCol; x.setLineDash([6,4]); x.beginPath(); x.moveTo(L,Y(ref)); x.lineTo(W-R,Y(ref)); x.stroke(); x.setLineDash([]);}
+  x.strokeStyle="#e8ebf2"; x.lineWidth=2; x.beginPath(); let pen=false;
+  for(const h of pts){const v=get(h); if(v==null||!Number.isFinite(v)){pen=false;continue;} const px=X(h.t),py=Y(Math.min(v,hi)); pen?x.lineTo(px,py):x.moveTo(px,py); pen=true;}
+  x.stroke(); x.textAlign="center"; x.fillText("son 60 s",(L+W)/2,H-5);
+}
+}
+</script>
+</body>
+</html>
